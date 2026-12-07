@@ -56,7 +56,7 @@ A stock Android screenshot keeps the status bar, the navigation bar and sometime
 
 **Crop**
 - Drag corners and edges, with magnetic snapping to guides
-- Hold for 800 ms to switch to precision mode, which drags 4x slower for pixel-exact edges
+- Hold an edge or corner still for 800 ms to switch to precision mode, which drags 4x slower and skips the guides for pixel-exact edges
 - 18 aspect ratios, including 7 shape crops (circle, star, heart, triangle, hexagon, diamond, rounded rect)
 - AI Reframe shifts some aspect ratios around detected objects, text and faces
 - Free rotation slider (-45 to +45 degrees), plus a button that turns the image a quarter turn per tap

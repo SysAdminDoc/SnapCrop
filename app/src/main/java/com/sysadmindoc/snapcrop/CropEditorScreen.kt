@@ -970,75 +970,18 @@ fun CropEditorScreen(
         cropTop = (cropBottom - newH).coerceAtLeast(0)
     }
 
-    // Snap edge values to nearby guide positions (image edges, thirds, center)
-    fun snapX(v: Int): Int {
-        val snapDist = (bitmap.width * 0.015f).toInt().coerceAtLeast(4) // ~1.5% of image width
-        val guides = intArrayOf(0, bitmap.width / 4, bitmap.width / 3, bitmap.width / 2,
-            bitmap.width * 2 / 3, bitmap.width * 3 / 4, bitmap.width)
-        for (g in guides) { if (kotlin.math.abs(v - g) <= snapDist) return g }
-        return v
-    }
-    fun snapY(v: Int): Int {
-        val snapDist = (bitmap.height * 0.015f).toInt().coerceAtLeast(4)
-        val guides = intArrayOf(0, bitmap.height / 4, bitmap.height / 3, bitmap.height / 2,
-            bitmap.height * 2 / 3, bitmap.height * 3 / 4, bitmap.height)
-        for (g in guides) { if (kotlin.math.abs(v - g) <= snapDist) return g }
-        return v
-    }
-
-    fun constrainToRatio(handle: DragHandle, dx: Int, dy: Int) {
-        val ratio = selectedRatio.ratio
-        val minSize = 50
-        when (handle) {
-            DragHandle.CENTER -> {
-                val w = cropRight - cropLeft; val h = cropBottom - cropTop
-                val newL = (cropLeft + dx).coerceIn(0, bitmap.width - w)
-                val newT = (cropTop + dy).coerceIn(0, bitmap.height - h)
-                cropLeft = newL; cropTop = newT; cropRight = newL + w; cropBottom = newT + h
-            }
-            else -> {
-                when (handle) {
-                    DragHandle.TOP_LEFT -> { cropLeft = (cropLeft + dx).coerceIn(0, cropRight - minSize); cropTop = (cropTop + dy).coerceIn(0, cropBottom - minSize) }
-                    DragHandle.TOP_RIGHT -> { cropRight = (cropRight + dx).coerceIn(cropLeft + minSize, bitmap.width); cropTop = (cropTop + dy).coerceIn(0, cropBottom - minSize) }
-                    DragHandle.BOTTOM_LEFT -> { cropLeft = (cropLeft + dx).coerceIn(0, cropRight - minSize); cropBottom = (cropBottom + dy).coerceIn(cropTop + minSize, bitmap.height) }
-                    DragHandle.BOTTOM_RIGHT -> { cropRight = (cropRight + dx).coerceIn(cropLeft + minSize, bitmap.width); cropBottom = (cropBottom + dy).coerceIn(cropTop + minSize, bitmap.height) }
-                    DragHandle.TOP -> cropTop = (cropTop + dy).coerceIn(0, cropBottom - minSize)
-                    DragHandle.BOTTOM -> cropBottom = (cropBottom + dy).coerceIn(cropTop + minSize, bitmap.height)
-                    DragHandle.LEFT -> cropLeft = (cropLeft + dx).coerceIn(0, cropRight - minSize)
-                    DragHandle.RIGHT -> cropRight = (cropRight + dx).coerceIn(cropLeft + minSize, bitmap.width)
-                    else -> {}
-                }
-                if (ratio != null) {
-                    val cw = cropRight - cropLeft; val ch = cropBottom - cropTop
-                    if (cw.toFloat() / ch > ratio) {
-                        val targetW = (ch * ratio).toInt().coerceAtLeast(minSize)
-                        when (handle) {
-                            DragHandle.TOP_LEFT, DragHandle.BOTTOM_LEFT, DragHandle.LEFT -> cropLeft = (cropRight - targetW).coerceAtLeast(0)
-                            else -> cropRight = (cropLeft + targetW).coerceAtMost(bitmap.width)
-                        }
-                    } else {
-                        val targetH = (cw / ratio).toInt().coerceAtLeast(minSize)
-                        when (handle) {
-                            DragHandle.TOP_LEFT, DragHandle.TOP_RIGHT, DragHandle.TOP -> cropTop = (cropBottom - targetH).coerceAtLeast(0)
-                            else -> cropBottom = (cropTop + targetH).coerceAtMost(bitmap.height)
-                        }
-                    }
-                } else {
-                    // Edge magnetism: snap to guide positions when no ratio lock
-                    when (handle) {
-                        DragHandle.TOP_LEFT -> { cropLeft = snapX(cropLeft); cropTop = snapY(cropTop) }
-                        DragHandle.TOP_RIGHT -> { cropRight = snapX(cropRight); cropTop = snapY(cropTop) }
-                        DragHandle.BOTTOM_LEFT -> { cropLeft = snapX(cropLeft); cropBottom = snapY(cropBottom) }
-                        DragHandle.BOTTOM_RIGHT -> { cropRight = snapX(cropRight); cropBottom = snapY(cropBottom) }
-                        DragHandle.TOP -> cropTop = snapY(cropTop)
-                        DragHandle.BOTTOM -> cropBottom = snapY(cropBottom)
-                        DragHandle.LEFT -> cropLeft = snapX(cropLeft)
-                        DragHandle.RIGHT -> cropRight = snapX(cropRight)
-                        else -> {}
-                    }
-                }
-            }
-        }
+    // One step of a crop handle drag (see CropDragSession). Precision mode moves the handle at a
+    // quarter of the finger's speed and leaves the snap guides out.
+    fun dragCrop(session: CropDragSession, delta: Offset, precise: Boolean) {
+        val speed = if (precise) PRECISION_DRAG_SCALE else 1f
+        val box = session.drag(
+            CropBox(cropLeft, cropTop, cropRight, cropBottom),
+            delta.x / scaleX * speed,
+            delta.y / scaleY * speed,
+            selectedRatio.ratio,
+            snapToGuides = !precise,
+        )
+        cropLeft = box.left; cropTop = box.top; cropRight = box.right; cropBottom = box.bottom
     }
 
     val cropW = cropRight - cropLeft
@@ -2736,6 +2679,13 @@ fun CropEditorScreen(
                                 val stylusActive = firstDown.type == PointerType.Stylus || firstDown.type == PointerType.Eraser
 
                                 val cropHandle = if (editMode == EditMode.CROP) findHandle(downPos) else DragHandle.NONE
+                                val cropDrag = CropDragSession(cropHandle, bitmap.width, bitmap.height)
+                                // Holding an edge or corner still switches it to precision mode.
+                                // Moving the whole crop window never does.
+                                val precisionHold = if (cropHandle != DragHandle.NONE && cropHandle != DragHandle.CENTER) {
+                                    PrecisionHold(downPos.x, downPos.y, firstDown.uptimeMillis, viewConfiguration.touchSlop / 2f)
+                                } else null
+                                var lastEventTime = firstDown.uptimeMillis
 
                                 var totalDrag = Offset.Zero
                                 var moved = false
@@ -2748,7 +2698,14 @@ fun CropEditorScreen(
                                 var prevCount = 1
 
                                 while (true) {
-                                    val event = awaitPointerEvent()
+                                    // A finger held still sends no events, so the precision hold needs a timer.
+                                    val holdWait = if (multiTouch) null else precisionHold?.millisUntilEngaged(lastEventTime)
+                                    val event = if (holdWait == null) awaitPointerEvent() else withTimeoutOrNull(holdWait) { awaitPointerEvent() }
+                                    if (event == null) {
+                                        precisionHold?.engage()
+                                        haptic()
+                                        continue
+                                    }
                                     val pressed = if (stylusActive) {
                                         event.changes.filter { it.type == PointerType.Touch }.forEach { it.consume() }
                                         event.changes.filter { it.pressed && (it.type == PointerType.Stylus || it.type == PointerType.Eraser) }
@@ -2977,6 +2934,8 @@ fun CropEditorScreen(
                                     val change = pressed.first()
                                     val dragDelta = change.positionChange()
                                     totalDrag += dragDelta
+                                    lastEventTime = change.uptimeMillis
+                                    if (precisionHold?.sample(change.position.x, change.position.y, change.uptimeMillis) == true) haptic()
 
                                     if (!moved && totalDrag.getDistance() > viewConfiguration.touchSlop) {
                                         moved = true
@@ -3005,16 +2964,10 @@ fun CropEditorScreen(
 
                                         when {
                                             cropHandle != DragHandle.NONE && perspectiveMode -> {
-                                                val precisionScale = if (System.currentTimeMillis() - dragStartTime > 800) 0.25f else 1f
-                                                dragPerspectiveCorner(cropHandle, dragDelta.x * precisionScale, dragDelta.y * precisionScale)
+                                                val speed = if (precisionHold?.engaged == true) PRECISION_DRAG_SCALE else 1f
+                                                dragPerspectiveCorner(cropHandle, dragDelta.x * speed, dragDelta.y * speed)
                                             }
-                                            cropHandle != DragHandle.NONE -> {
-                                                // Precision mode: after 800ms of dragging, slow down by 4x for fine-tuning
-                                                val precisionScale = if (System.currentTimeMillis() - dragStartTime > 800) 0.25f else 1f
-                                                constrainToRatio(cropHandle,
-                                                    (dragDelta.x / scaleX * precisionScale).roundToInt(),
-                                                    (dragDelta.y / scaleY * precisionScale).roundToInt())
-                                            }
+                                            cropHandle != DragHandle.NONE -> dragCrop(cropDrag, dragDelta, precisionHold?.engaged == true)
                                             editMode == EditMode.PIXELATE -> {
                                                 pixDragCurrent = pixDragCurrent?.plus(dragDelta)
                                             }

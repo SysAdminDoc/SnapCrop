@@ -4,6 +4,11 @@ All notable changes to SnapCrop will be documented in this file.
 
 ## [Unreleased]
 
+- Crop edges and corners now follow a slow finger (#5). An edge sitting on a snap guide, the edge of the image included, used to get pulled back on every small movement, so it only came loose with a quick flick. Guides still catch an edge you bring to them, and an edge that starts on one moves freely until you've taken it away.
+- Moving the whole crop window no longer falls behind your finger partway through a drag (#5). Every crop drag used to drop to quarter speed 0.8 seconds after it started.
+- Precision mode now starts when you hold an edge or corner still for 0.8 seconds, and a short vibration tells you it's on. The handle then moves at a quarter of your finger's speed and ignores the snap guides until you lift.
+- Dragging a crop handle on an image smaller than 50 pixels no longer crashes the editor.
+
 ## [v6.93.0] - 2026-11-15
 
 - Drawing after a pinch zoom now lands under your finger (#3). The editor's touch handler kept converting touches with the zoom from before the pinch, so pen strokes, highlighter marks and pixelate boxes showed up somewhere else on the image. Pinch zoom also stays centered between your fingers now instead of pulling a tall screenshot off the side of the screen, and it can't pan the image out of view. Putting a second finger down partway through a stroke no longer leaves a stray line behind. A zoomed photo also stays inside its frame now, where it used to spread over the drawing tools and the buttons below.
