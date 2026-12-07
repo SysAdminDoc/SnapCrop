@@ -161,8 +161,8 @@ android {
         applicationId = "com.sysadmindoc.snapcrop"
         minSdk = 29
         targetSdk = 37
-        versionCode = 145
-        versionName = "6.93.0"
+        versionCode = 146
+        versionName = "6.93.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
