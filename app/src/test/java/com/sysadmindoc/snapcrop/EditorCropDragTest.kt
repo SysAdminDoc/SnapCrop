@@ -6,8 +6,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -17,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 import kotlin.math.min
 
 /**
@@ -119,6 +124,23 @@ class EditorCropDragTest {
         val crop = crop()
         assertTrue("crop $crop stays inside the 40 px image", crop.left >= 0 && crop.top >= 0 && crop.right <= 40 && crop.bottom <= 40)
         assertTrue("crop $crop is not empty", crop.width() >= 1 && crop.height() >= 1)
+    }
+
+    @Test
+    fun anEdgeHandleGrowsARatioLockedCrop() {
+        val canvas = open(Rect(100, 300, 300, 500))
+        compose.onAllNodes(hasText("1:1") and hasClickAction()).onFirst().performClick()
+        compose.waitForIdle()
+        assertEquals("the square crop is unchanged by the 1:1 lock", Rect(100, 300, 300, 500), crop())
+        val fit = fit(canvas)
+
+        canvas.performTouchInput { drag(Offset(fit.x(200), fit.y(300)), Offset(0f, -50f), steps = 10) }
+
+        val crop = crop()
+        assertFollowed((300 - crop.top) * fit.scale, 50f)
+        assertEquals("the bottom edge stayed put", 500, crop.bottom)
+        assertEquals("the crop is still square: $crop", crop.width(), crop.height())
+        assertTrue("the crop grew about its middle: $crop", abs((crop.left + crop.right) / 2 - 200) <= 1)
     }
 
     /** Where the editor draws the image: fitted inside the canvas and centred. */

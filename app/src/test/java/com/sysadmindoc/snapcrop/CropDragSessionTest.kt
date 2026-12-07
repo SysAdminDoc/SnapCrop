@@ -135,6 +135,43 @@ class CropDragSessionTest {
     }
 
     @Test
+    fun edgeHandleGrowsAndShrinksALockedCropAboutItsMiddle() {
+        val session = CropDragSession(DragHandle.TOP, W, H)
+        var box = CropBox(300, 1000, 700, 1400)
+
+        repeat(100) { box = session.drag(box, 0f, -1f, 1f, snapToGuides = true) }
+        assertEquals("100 px taller, so 50 px wider on each side", CropBox(250, 900, 750, 1400), box)
+
+        repeat(300) { box = session.drag(box, 0f, 1f, 1f, snapToGuides = true) }
+        assertEquals("200 px shorter than it started", CropBox(400, 1200, 600, 1400), box)
+    }
+
+    @Test
+    fun lockedEdgeDragStaysInsideTheImage() {
+        // A 2:1 crop against the left border: growing it slides the box right instead of off the image.
+        val session = CropDragSession(DragHandle.BOTTOM, W, H)
+        var box = CropBox(0, 100, 400, 300)
+
+        box = session.drag(box, 0f, 100f, 2f, snapToGuides = true)
+        assertEquals(CropBox(0, 100, 600, 400), box)
+
+        box = session.drag(box, 0f, 5000f, 2f, snapToGuides = true)
+        assertEquals("as wide as the image, and no taller than that allows", CropBox(0, 100, W, 604), box)
+        box = session.drag(box, 0f, -4f, 2f, snapToGuides = true)
+        assertEquals("turns back at once", CropBox(0, 100, W - 8, 600), box)
+    }
+
+    @Test
+    fun lockedSideEdgeSetsTheHeight() {
+        val session = CropDragSession(DragHandle.RIGHT, W, H)
+        var box = CropBox(100, 1000, 500, 1300)
+
+        box = session.drag(box, 200f, 0f, 4f / 3f, snapToGuides = true)
+
+        assertEquals("600 wide makes it 450 tall around the same middle", CropBox(100, 925, 700, 1375), box)
+    }
+
+    @Test
     fun cropUnderTheMinimumSizeNeitherThrowsNorJumps() {
         val tiny = CropDragSession(DragHandle.LEFT, 40, 40)
         assertEquals(CropBox(0, 0, 40, 40), tiny.drag(CropBox(0, 0, 40, 40), 5f, 0f, null, snapToGuides = true))

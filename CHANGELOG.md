@@ -8,6 +8,7 @@ All notable changes to SnapCrop will be documented in this file.
 - Moving the whole crop window no longer falls behind your finger partway through a drag (#5). Every crop drag used to drop to quarter speed 0.8 seconds after it started.
 - Precision mode now starts when you hold an edge or corner still for 0.8 seconds, and a short vibration tells you it's on. The handle then moves at a quarter of your finger's speed and ignores the snap guides until you lift.
 - Dragging a crop handle on an image smaller than 50 pixels no longer crashes the editor.
+- With an aspect ratio locked, dragging an edge outward now grows the crop, and the other side grows evenly to keep the shape. Edge handles could only shrink a locked crop before, so making it bigger took a corner.
 
 ## [v6.93.0] - 2026-11-15
 

@@ -35,6 +35,8 @@ internal class CropDragSession(
     private var bottom = 0f
     private var minWidth = 1f
     private var minHeight = 1f
+    private var middleX = 0f
+    private var middleY = 0f
     private var shown: CropBox? = null
     private var snapping = false
     private val guidesX = GuideAxis(imageWidth)
@@ -44,6 +46,7 @@ internal class CropDragSession(
     private val movesRight = handle == DragHandle.RIGHT || handle == DragHandle.TOP_RIGHT || handle == DragHandle.BOTTOM_RIGHT
     private val movesTop = handle == DragHandle.TOP || handle == DragHandle.TOP_LEFT || handle == DragHandle.TOP_RIGHT
     private val movesBottom = handle == DragHandle.BOTTOM || handle == DragHandle.BOTTOM_LEFT || handle == DragHandle.BOTTOM_RIGHT
+    private val dragsOneEdge = handle == DragHandle.TOP || handle == DragHandle.BOTTOM || handle == DragHandle.LEFT || handle == DragHandle.RIGHT
 
     /**
      * Moves the handle by [dx], [dy] image pixels and returns the box to show. [current] is the box
@@ -57,6 +60,11 @@ internal class CropDragSession(
         snapping = snapToGuides
         val box = when {
             handle == DragHandle.CENTER -> moveWindow(current, dx, dy)
+            ratio != null && dragsOneEdge -> {
+                moveEdges(dx, dy)
+                followEdge(ratio)
+                edgeRatioBox(ratio)
+            }
             ratio != null -> {
                 moveEdges(dx, dy)
                 fitRatio(ratio)
@@ -79,6 +87,8 @@ internal class CropDragSession(
         // A crop already under the usual minimum (a tiny image) keeps its size instead of jumping.
         minWidth = min(MIN_CROP_SIZE, current.width).coerceAtLeast(1).toFloat()
         minHeight = min(MIN_CROP_SIZE, current.height).coerceAtLeast(1).toFloat()
+        middleX = (left + right) / 2f
+        middleY = (top + bottom) / 2f
         guidesX.startAt(if (movesLeft) current.left else current.right)
         guidesY.startAt(if (movesTop) current.top else current.bottom)
     }
@@ -112,6 +122,47 @@ internal class CropDragSession(
             if (movesBottom) b = guidesY.snap(bottom, t + minHeight.toInt(), imageHeight)
         }
         return CropBox(l, t, r, b)
+    }
+
+    /**
+     * A single edge under a locked ratio: the dragged edge sets that side's length and the other side
+     * follows, spread around where the crop's middle was when the drag began and kept inside the
+     * image. Trimming the box the way a corner drag does can only shrink it, so an edge dragged
+     * outward used to do nothing.
+     */
+    private fun followEdge(ratio: Float) {
+        if (movesTop || movesBottom) {
+            val room = if (movesTop) bottom else imageHeight - top
+            val tallest = min(room, imageWidth / ratio)
+            val height = clamp(bottom - top, min(max(minHeight, minWidth / ratio), tallest), tallest)
+            if (movesTop) top = bottom - height else bottom = top + height
+            val width = height * ratio
+            left = clamp(middleX - width / 2f, 0f, imageWidth - width)
+            right = left + width
+        } else {
+            val room = if (movesLeft) right else imageWidth - left
+            val widest = min(room, imageHeight * ratio)
+            val width = clamp(right - left, min(max(minWidth, minHeight * ratio), widest), widest)
+            if (movesLeft) left = right - width else right = left + width
+            val height = width / ratio
+            top = clamp(middleY - height / 2f, 0f, imageHeight - height)
+            bottom = top + height
+        }
+    }
+
+    private fun edgeRatioBox(ratio: Float): CropBox {
+        if (movesTop || movesBottom) {
+            val t = top.roundToInt()
+            val b = bottom.roundToInt()
+            val width = ((b - t) * ratio).roundToInt().coerceIn(1, imageWidth)
+            val l = clamp((middleX - width / 2f).roundToInt(), 0, imageWidth - width)
+            return CropBox(l, t, l + width, b)
+        }
+        val l = left.roundToInt()
+        val r = right.roundToInt()
+        val height = ((r - l) / ratio).roundToInt().coerceIn(1, imageHeight)
+        val t = clamp((middleY - height / 2f).roundToInt(), 0, imageHeight - height)
+        return CropBox(l, t, r, t + height)
     }
 
     /** Trims the finger's box to [ratio] from the dragged side. */
