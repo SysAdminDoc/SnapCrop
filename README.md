@@ -18,6 +18,12 @@ SnapCrop notices every screenshot you take, strips the status and nav bars, and 
   <sub><em>If this project helps you, a coffee helps me keep working on it.</em></sub>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/home.png" width="30%" alt="SnapCrop's home screen with screenshot monitoring turned on">
+  <img src="docs/screenshots/editor.png" width="30%" alt="The editor cropping a new screenshot, with the status and nav bars already left out">
+  <img src="docs/screenshots/library.png" width="30%" alt="The library with unfiled screenshots, smart albums and albums">
+</p>
+
 ---
 
 ## Why SnapCrop?
